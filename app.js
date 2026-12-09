@@ -1,6 +1,6 @@
 /**
- * KMA STUDIO — Storefront Application Logic v2.3.1 (Vanilla ES6, Zero-Build)
- * Silk Jade & Pearl V1.1 · Tier 1 Pricing & Formula C Promo Engine
+ * KMA STUDIO — Storefront Application Logic v2.3.2 (Vanilla ES6, Zero-Build)
+ * Silk Jade & Pearl V1.1 · Tier 1 Pricing & Formula C Promo Engine · UTM Tracking
  * Preserves Backend API Contract (doGet / doPost) strictly.
  */
 (function () {
@@ -15,6 +15,54 @@
   const DEFAULT_PROMO_SCOPE = 'ONLY_SH02';
   const DEFAULT_BUNDLE_DISCOUNT_RULE = '2:30,3:60,4:90,5+:18';
   const DEFAULT_PROMO_LABEL = 'ข้อเสนอพิเศษชุดครอบครัว — Family Set';
+  const FAMILY_SET_DISCOUNT_LABEL = 'ส่วนลดชุดครอบครัว (Family Set)';
+  const UTM_STORAGE_KEY = 'kma_utm_params';
+
+  // ==================== UTM TRACKING (v2.3.2) ====================
+  function captureUtmParams() {
+    try {
+      if (typeof window === 'undefined' || !window.location) return null;
+      const params = new URLSearchParams(window.location.search || '');
+      const utm = {
+        utm_source: String(params.get('utm_source') || '').trim(),
+        utm_medium: String(params.get('utm_medium') || '').trim(),
+        utm_campaign: String(params.get('utm_campaign') || '').trim(),
+        utm_content: String(params.get('utm_content') || '').trim()
+      };
+      const hasAnyUtm = Boolean(
+        utm.utm_source || utm.utm_medium || utm.utm_campaign || utm.utm_content
+      );
+      if (hasAnyUtm && typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(utm));
+      }
+      return hasAnyUtm ? utm : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function getStoredUtmParams() {
+    const empty = { utm_source: '', utm_medium: '', utm_campaign: '', utm_content: '' };
+    try {
+      if (typeof sessionStorage === 'undefined') return empty;
+      const raw = sessionStorage.getItem(UTM_STORAGE_KEY);
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw);
+      return {
+        utm_source: String((parsed && parsed.utm_source) || '').trim(),
+        utm_medium: String((parsed && parsed.utm_medium) || '').trim(),
+        utm_campaign: String((parsed && parsed.utm_campaign) || '').trim(),
+        utm_content: String((parsed && parsed.utm_content) || '').trim()
+      };
+    } catch (e) {
+      return empty;
+    }
+  }
+
+  // Capture UTM immediately upon script load so values persist across browsing
+  captureUtmParams();
+  window.captureUtmParams = captureUtmParams;
+  window.getStoredUtmParams = getStoredUtmParams;
 
   const COLOR_META = {
     BLK: { code: 'BLK', label: 'สีดำ', hex: '#1D1C1A', border: '#1D1C1A' },
@@ -1797,7 +1845,7 @@
             <span class="tabular-nums text-deepInk">${formatMoney(pricing.grossSubtotal)} บาท</span>
           </div>
           <div class="flex justify-between text-deepInk font-medium gap-2">
-            <span>ส่วนลดโปรโมชัน: ${escapeHtml(pricing.promoDisplayLabel)}</span>
+            <span>${escapeHtml(FAMILY_SET_DISCOUNT_LABEL)}</span>
             <span class="tabular-nums shrink-0">-${formatMoney(pricing.discountAmount)} บาท</span>
           </div>
           <div class="pt-2.5 border-t border-pearlDivider flex items-baseline justify-between gap-3">
@@ -1968,7 +2016,7 @@
           <span class="tabular-nums text-deepInk">${formatMoney(pricing.grossSubtotal)} บาท</span>
         </div>
         <div class="flex justify-between text-deepInk font-medium gap-2">
-          <span>ส่วนลดโปรโมชัน: ${escapeHtml(pricing.promoDisplayLabel)}</span>
+          <span>${escapeHtml(FAMILY_SET_DISCOUNT_LABEL)}</span>
           <span class="tabular-nums shrink-0">-${formatMoney(pricing.discountAmount)} บาท</span>
         </div>
         <div class="flex justify-between text-readingTaupe">
@@ -2208,7 +2256,7 @@
             <span>${formatMoney(pricing.grossSubtotal)} บาท</span>
           </div>
           <div class="flex justify-between text-deepInk font-medium gap-2">
-            <span>ส่วนลดโปรโมชัน: ${escapeHtml(pricing.promoDisplayLabel)}</span>
+            <span>${escapeHtml(FAMILY_SET_DISCOUNT_LABEL)}</span>
             <span class="shrink-0">-${formatMoney(pricing.discountAmount)} บาท</span>
           </div>
           <div class="flex justify-between">
@@ -2523,6 +2571,7 @@
 
     const itemsSnapshot = getCartItems();
     const localPricing = getCurrentOrderPricing();
+    const utmParams = getStoredUtmParams();
 
     const payload = {
       action: 'CREATE_ORDER',
@@ -2540,7 +2589,11 @@
       transfer_time: state.payment.transferTime,
       slip_base64: state.payment.slipBase64,
       slip_mime_type: state.payment.slipMimeType,
-      slip_file_name: state.payment.slipFileName || 'slip.jpg'
+      slip_file_name: state.payment.slipFileName || 'slip.jpg',
+      utm_source: utmParams.utm_source,
+      utm_medium: utmParams.utm_medium,
+      utm_campaign: utmParams.utm_campaign,
+      utm_content: utmParams.utm_content
     };
 
     try {
@@ -2552,16 +2605,13 @@
         state.orderResult = {
           order_id: `KMA-ST-${ym}-${rand}`,
           txn_id: `TXN-${ym}-${rand}`,
-          status: 'UNVERIFIED',
           gross_subtotal: localPricing.grossSubtotal,
           discount_amount: localPricing.discountAmount,
-          promo_label: localPricing.promoDisplayLabel,
           subtotal: localPricing.netSubtotal,
           shipping_fee: localPricing.shippingFee,
           shipping_display: formatShippingDisplayText(localPricing),
           grand_total: localPricing.grandTotal,
-          order_pdf_url: '',
-          email_status: 'SENT',
+          pdf_delivery_channel: 'EMAIL',
           items_snapshot: itemsSnapshot
         };
         // Keep locked on success and transition directly to Confirmation
@@ -2607,12 +2657,8 @@
       state.orderResult = {
         order_id: data.order_id,
         txn_id: data.txn_id || '',
-        status: data.status || 'UNVERIFIED',
         gross_subtotal: confirmedGross,
         discount_amount: confirmedDiscount,
-        promo_label: String(
-          data.promo_label || localPricing.promoDisplayLabel || DEFAULT_PROMO_LABEL
-        ),
         subtotal: confirmedSubtotal,
         shipping_fee: confirmedShipping,
         shipping_display:
@@ -2620,8 +2666,7 @@
             ? formatShippingDisplayText(localPricing)
             : `${formatMoney(confirmedShipping)} บาท`,
         grand_total: confirmedGrandTotal,
-        order_pdf_url: String(data.order_pdf_url || '').trim(),
-        email_status: String(data.email_status || '').trim().toUpperCase(),
+        pdf_delivery_channel: String(data.pdf_delivery_channel || 'EMAIL').trim().toUpperCase(),
         items_snapshot: itemsSnapshot
       };
 
@@ -2647,18 +2692,10 @@
 
     $('confirm-order-id').textContent = res.order_id || '-';
 
-    const emailStatusEl = $('confirm-email-status-text');
-    const st = String(res.email_status || '').trim().toUpperCase();
-    if (st === 'SENT') {
-      emailStatusEl.textContent = `ส่งเอกสารยืนยันคำสั่งซื้อ (PDF) ไปยัง ${state.customer.email} แล้ว หากไม่พบภายในไม่กี่นาที กรุณาตรวจสอบในโฟลเดอร์จดหมายขยะ (Spam/Junk)`;
-    } else if (st === 'PENDING' || st === 'QUEUED_QUOTA') {
-      emailStatusEl.textContent = `เอกสารยืนยันคำสั่งซื้อ (PDF) อยู่ระหว่างจัดส่งไปยัง ${state.customer.email} กรุณาตรวจสอบกล่องขาเข้าหรือโฟลเดอร์จดหมายขยะ (Spam/Junk)`;
-    } else if (st === 'FAILED') {
-      emailStatusEl.textContent =
-        'ยังไม่สามารถส่งเอกสารทางอีเมลได้ กรุณาติดต่อ KMA STUDIO ทาง LINE OA @560rvliy พร้อมรหัสคำสั่งซื้อ';
-    } else {
-      emailStatusEl.textContent =
-        'ยังไม่สามารถยืนยันสถานะการส่งอีเมลได้ หากไม่ได้รับเอกสาร กรุณาติดต่อ KMA STUDIO ทาง LINE OA @560rvliy';
+    const helperNoteEl = $('confirm-email-helper-note');
+    if (helperNoteEl) {
+      helperNoteEl.textContent =
+        'หากไม่พบอีเมลภายใน 5 นาที กรุณาตรวจสอบในโฟลเดอร์อีเมลขยะ (Spam/Junk) หรือติดต่อทีมงานได้ที่ LINE OA @560rvliy ครับ';
     }
 
     const itemsRows = (res.items_snapshot || [])
@@ -2681,7 +2718,7 @@
               <span class="tabular-nums text-deepInk">${formatMoney(res.gross_subtotal)} บาท</span>
             </div>
             <div class="flex justify-between text-deepInk font-medium gap-2">
-              <span>ส่วนลดโปรโมชัน: ${escapeHtml(res.promo_label)}</span>
+              <span>${escapeHtml(FAMILY_SET_DISCOUNT_LABEL)}</span>
               <span class="tabular-nums shrink-0">-${formatMoney(res.discount_amount)} บาท</span>
             </div>
             <div class="flex justify-between text-readingTaupe">
@@ -2727,14 +2764,6 @@
         <span class="tabular-nums text-[20px]">${formatMoney(res.grand_total)} บาท</span>
       </div>
     `;
-
-    const validPdf = /^https?:\/\//i.test(res.order_pdf_url || '');
-    if (validPdf) {
-      $('confirm-pdf-link').href = res.order_pdf_url;
-      $('confirm-pdf-wrapper').classList.remove('hidden');
-    } else {
-      $('confirm-pdf-wrapper').classList.add('hidden');
-    }
   }
 
   function resetAfterOrder() {
@@ -3075,6 +3104,7 @@
 
   // ==================== BOOTSTRAP ====================
   document.addEventListener('DOMContentLoaded', () => {
+    captureUtmParams();
     bindEvents();
     loadStoreData();
   });

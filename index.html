@@ -778,11 +778,11 @@
           </div>
 
           <h2 class="text-[24px] sm:text-[28px] font-semibold text-deepInk leading-[1.35]">
-            ขอบคุณที่ร่วมเป็นส่วนหนึ่งของ KMA STUDIO
+            ได้รับคำสั่งซื้อของท่านเรียบร้อยแล้ว
           </h2>
 
-          <p class="text-[15px] sm:text-[16px] text-readingTaupe leading-[1.65] max-w-md mx-auto">
-            เราได้รับคำสั่งซื้อของคุณแล้ว กรุณาเก็บหมายเลขคำสั่งซื้อไว้สำหรับการติดต่อ
+          <p class="text-[15px] sm:text-[16px] text-deepInk/90 leading-[1.65] max-w-lg mx-auto">
+            ระบบได้จัดส่งเอกสารใบยืนยันคำสั่งซื้อ (PDF) ไปยังอีเมลของท่านเรียบร้อยแล้ว สามารถเปิดตรวจสอบรายละเอียดและเก็บไว้เป็นหลักฐานได้ทันที
           </p>
         </div>
 
@@ -802,7 +802,7 @@
           </button>
         </div>
 
-        <!-- Neutral Payment & Email Status Separation (Not reliant on brand colors) -->
+        <!-- Neutral Payment & Email Helper Note (No Drive PDF link) -->
         <div class="rounded-2xl bg-pearlGrey/70 border border-pearlDivider p-4 sm:p-5 space-y-3.5 text-[14px] sm:text-[15px]">
           <div class="flex items-start gap-3">
             <svg class="w-5 h-5 mt-0.5 text-readingTaupe shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -821,8 +821,10 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
             </svg>
             <div>
-              <div class="font-semibold text-deepInk">สถานะเอกสารทางอีเมล</div>
-              <p id="confirm-email-status-text" class="text-readingTaupe mt-0.5 leading-relaxed"></p>
+              <div class="font-semibold text-deepInk">เอกสารยืนยันคำสั่งซื้อทางอีเมล</div>
+              <p id="confirm-email-helper-note" class="text-readingTaupe mt-0.5 leading-relaxed">
+                หากไม่พบอีเมลภายใน 5 นาที กรุณาตรวจสอบในโฟลเดอร์อีเมลขยะ (Spam/Junk) หรือติดต่อทีมงานได้ที่ LINE OA @560rvliy ครับ
+              </p>
             </div>
           </div>
         </div>
@@ -833,25 +835,12 @@
           <div id="confirm-details" class="space-y-2 text-[14px] sm:text-[15px] text-deepInk"></div>
         </div>
 
-        <!-- Optional PDF Link (Shown ONLY when valid order_pdf_url is returned) -->
-        <div id="confirm-pdf-wrapper" class="hidden">
-          <a
-            id="confirm-pdf-link"
-            href="#"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="w-full min-h-[48px] py-3 px-4 rounded-xl border border-controlBorder bg-galleryWhite text-deepInk text-[15px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-pearlGrey transition"
-          >
-            <span>ดูเอกสารยืนยันคำสั่งซื้อ (PDF)</span>
-          </a>
-        </div>
-
         <!-- Official KMA STUDIO Contact & Support Card -->
         <div class="rounded-2xl bg-pearlBlush/55 border border-pearlDivider p-4 sm:p-5 space-y-3">
           <div>
             <h3 class="text-[16px] font-semibold text-deepInk">ติดต่อ KMA STUDIO</h3>
             <p class="text-[13px] sm:text-[14px] text-readingTaupe mt-1 leading-relaxed">
-              หากต้องการสอบถามสถานะคำสั่งซื้อหรือแจ้งขอเปลี่ยนขนาดก่อนปิดรอบการผลิต ติดต่อทีมงานได้ที่ <strong class="font-semibold text-deepInk">LINE OA @560rvliy</strong> พร้อมแจ้งหมายเลขคำสั่งซื้อ
+              หากมีข้อสงสัยเพิ่มเติมเกี่ยวกับคำสั่งซื้อ สามารถติดต่อทีมงานได้ที่ <strong class="font-semibold text-deepInk">LINE OA @560rvliy</strong> พร้อมแจ้งหมายเลขคำสั่งซื้อ
             </p>
           </div>
           <ul class="space-y-2 text-[14px] sm:text-[15px] text-deepInk">
@@ -1000,7 +989,7 @@
   </div>
 
   <!-- Standard Scripts for Zero-Build & Offline Compatibility -->
-  <script src="./config.js?v=2.3.1"></script>
-  <script src="./app.js?v=2.3.1"></script>
+  <script src="./config.js?v=2.3.2"></script>
+  <script src="./app.js?v=2.3.2"></script>
 </body>
 </html>
