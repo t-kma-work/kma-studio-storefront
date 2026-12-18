@@ -1047,8 +1047,12 @@
           normalizeImageUrl(u)
         );
         cb.fallbackImages = defaultImgs.slice(0, 5);
-        if (cb.images.length === 0 && cb.fallbackImages.length > 0) {
-          cb.images = cb.fallbackImages.slice(0, 5);
+        if (cb.images.length < 5 && cb.fallbackImages.length > 0) {
+          cb.fallbackImages.forEach((fbUrl) => {
+            if (cb.images.length < 5 && !cb.images.includes(fbUrl)) {
+              cb.images.push(fbUrl);
+            }
+          });
         }
       });
 
@@ -1986,7 +1990,7 @@
             <ul class="space-y-1.5 list-disc pl-4 marker:text-warmTaupe">
               <li>${escapeHtml(modeInfoLine)}</li>
               <li>${escapeHtml(shippingInfoLine)}</li>
-              <li>หากต้องการเปลี่ยนขนาด กรุณาติดต่อเราก่อนปิดรอบการผลิต</li>
+              <li>แนะนำวัดรอบอกและเทียบตารางขนาดก่อนกดสั่งซื้อ เพื่อให้ได้ขนาดที่สวมใส่สบายพอดีที่สุด</li>
             </ul>
           </div>
         </div>
