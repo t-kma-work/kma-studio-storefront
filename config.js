@@ -43,36 +43,50 @@
     });
   }
 
-  var COMMON_PREORDER_TERMS =
-    'สินค้ารายการนี้เปิดรับสั่งจองล่วงหน้า (Pre-order) กรุณาตรวจสอบสีและขนาดจากตารางขนาดก่อนยืนยันคำสั่งซื้อ หากต้องการเปลี่ยนขนาด กรุณาติดต่อเราก่อนปิดรอบการผลิต';
+  function buildSh06Images() {
+    return [1, 2, 3, 4, 5].map(function (n) {
+      return 'images/sh06-0' + n + '.jpg';
+    });
+  }
 
-  var PLAN_B_PRICES = { kid: 320, adult: 420, plus2xl: 450, plus3xl: 490 };
+  function buildMockSh06Skus(terms) {
+    var imgStr = buildSh06Images().join(', ');
+    var skus = [
+      { code: 'KS', label: 'เด็ก S (อก 25" × ยาว 16" / สูง 90–110 ซม.)', price: 350 },
+      { code: 'KM', label: 'เด็ก M (อก 27" × ยาว 18" / สูง 110–120 ซม.)', price: 350 },
+      { code: 'KL', label: 'เด็ก L (อก 29" × ยาว 20" / สูง 120–130 ซม.)', price: 350 },
+      { code: 'S', label: 'ผู้ใหญ่ S (อก 33" / ยาว 25")', price: 450 },
+      { code: 'M', label: 'ผู้ใหญ่ M (อก 36" / ยาว 26")', price: 450 },
+      { code: 'L', label: 'ผู้ใหญ่ L (อก 40" / ยาว 29")', price: 450 },
+      { code: 'XL', label: 'ผู้ใหญ่ XL (อก 44" / ยาว 29.5")', price: 450 },
+      { code: '2XL', label: 'ผู้ใหญ่ 2XL (อก 48" / ยาว 30")', price: 480 },
+      { code: '3XL', label: 'ผู้ใหญ่ 3XL (อก 52" / ยาว 31")', price: 510 }
+    ];
+
+    return skus.map(function (s) {
+      return {
+        SKU_ID: 'KMA-SH06-CRM-' + s.code,
+        IP_Design_Ref: 'KMA-ART-SHIRT06-REV4',
+        Product_Name: 'พี่หนุ | RAYONG RIDE (สีครีม กุ๊นคอ–แขนสีสมอ)',
+        Size_Label: s.label,
+        Sale_Mode: 'PRE_ORDER',
+        Unit_Price: s.price,
+        Stock_Qty: 0,
+        Product_Terms: terms,
+        Image_URL: imgStr,
+        Is_Active: true,
+        Version: 1
+      };
+    });
+  }
+
+  var COMMON_PREORDER_TERMS =
+    'สินค้ารายการนี้เปิดรับสั่งจองล่วงหน้า (Pre-order) กรุณาตรวจสอบสีและขนาดจากตารางขนาดก่อนยืนยันคำสั่งซื้อ';
+
+  var TIER_1_PRICES = { kid: 290, adult: 390, plus2xl: 410, plus3xl: 430 };
 
   var MOCK_PRODUCTS = []
-    .concat(
-      buildMockDesignSkus(
-        'IP-SH01',
-        'KMA-SH01',
-        'พี่ทศ | FLOAT',
-        'BLK',
-        'สีดำ',
-        'sh01-blk',
-        PLAN_B_PRICES,
-        COMMON_PREORDER_TERMS
-      )
-    )
-    .concat(
-      buildMockDesignSkus(
-        'IP-SH01',
-        'KMA-SH01',
-        'พี่ทศ | FLOAT',
-        'WHT',
-        'สีขาว',
-        'sh01-wht',
-        PLAN_B_PRICES,
-        COMMON_PREORDER_TERMS
-      )
-    )
+    .concat(buildMockSh06Skus(COMMON_PREORDER_TERMS))
     .concat(
       buildMockDesignSkus(
         'IP-SH02',
@@ -81,7 +95,7 @@
         'BLK',
         'สีดำ',
         'sh02-blk',
-        PLAN_B_PRICES,
+        TIER_1_PRICES,
         COMMON_PREORDER_TERMS
       )
     )
@@ -93,7 +107,31 @@
         'WHT',
         'สีขาว',
         'sh02-wht',
-        PLAN_B_PRICES,
+        TIER_1_PRICES,
+        COMMON_PREORDER_TERMS
+      )
+    )
+    .concat(
+      buildMockDesignSkus(
+        'IP-SH01',
+        'KMA-SH01',
+        'พี่ทศ | FLOAT',
+        'BLK',
+        'สีดำ',
+        'sh01-blk',
+        TIER_1_PRICES,
+        COMMON_PREORDER_TERMS
+      )
+    )
+    .concat(
+      buildMockDesignSkus(
+        'IP-SH01',
+        'KMA-SH01',
+        'พี่ทศ | FLOAT',
+        'WHT',
+        'สีขาว',
+        'sh01-wht',
+        TIER_1_PRICES,
         COMMON_PREORDER_TERMS
       )
     );
@@ -119,28 +157,46 @@
     SIZE_CHART_IMAGE: 'images/chart-shirt.jpg',
     FALLBACK_PAYMENT_CARD_IMAGE: 'images/sys-qr-pay.png',
 
-    // ข้อมูลคอลเลกชันและ Artist’s Note (Founder-Approved Integrated Handoff V1.0)
+    // ตารางขนาดแยกเฉพาะรุ่น พี่หนุ | RAYONG RIDE (SH06 — ไซซ์เด็ก S/M/L แยกจากเบอร์ 12–15 ของ SH01/SH02)
+    SH06_SIZE_CHART: {
+      kidsNote: 'ใช้เฉพาะรุ่น พี่หนุ | RAYONG RIDE (เสื้อครีมกุ๊นคอ–แขนสีสมอ) — คนละระบบไซซ์กับเบอร์ 12–15 ของรุ่นพี่สหัสและพี่ทศ',
+      toleranceNote: 'ขนาดเสื้ออาจคลาดเคลื่อนจากการตัดเย็บ ±1"',
+      kids: [
+        { size: 'เด็ก S', chest: '25"', length: '16"', height: '90–110 ซม.' },
+        { size: 'เด็ก M', chest: '27"', length: '18"', height: '110–120 ซม.' },
+        { size: 'เด็ก L', chest: '29"', length: '20"', height: '120–130 ซม.' }
+      ],
+      adults: [
+        { size: 'ผู้ใหญ่ S', chest: '33"', length: '25"' },
+        { size: 'ผู้ใหญ่ M', chest: '36"', length: '26"' },
+        { size: 'ผู้ใหญ่ L', chest: '40"', length: '29"' },
+        { size: 'ผู้ใหญ่ XL', chest: '44"', length: '29.5"' },
+        { size: 'ผู้ใหญ่ 2XL', chest: '48"', length: '30"' },
+        { size: 'ผู้ใหญ่ 3XL', chest: '52"', length: '31"' }
+      ]
+    },
+
+    // ข้อมูลคอลเลกชันและ Artist’s Note (BATCH-2026-02: พี่หนุ -> พี่สหัส -> พี่ทศ)
     DESIGNS: {
-      'IP-SH01': {
-        designKey: 'IP-SH01',
+      'IP-SH06': {
+        designKey: 'IP-SH06',
+        designRef: 'KMA-ART-SHIRT06-REV4',
         order: 1,
-        displayName: 'พี่ทศ | FLOAT',
+        displayName: 'พี่หนุ | RAYONG RIDE',
+        subtitle: 'คอลเลกชันรถบัส 2RYG023 (Kid’s Multi Arts CAMP)',
         shortDescription:
-          'ยักษ์ใหญ่ในวันที่ไม่ต้องยิ่งใหญ่ ปล่อยให้ความซน ความสุข และเด็กที่ยังอยู่ข้างในได้ออกมาเล่นอีกครั้ง',
-        artistNoteParagraphs: [
-          'ผมไม่ได้อยากให้ทศกัณฐ์เลิกเป็นยักษ์ แค่อยากให้เขามีวันหยุดจากการเป็นยักษ์บ้าง สำหรับผม เขาเป็นตัวละครที่โคตรจะมนุษย์ ทั้งความรัก ความดื้อรั้น และความเปราะบางที่ซ่อนอยู่ใต้เครื่องทรงอันยิ่งใหญ่ ผมเลยลองวางอาวุธในมือของเขาลง แล้วแทนที่ด้วยลูกโป่ง ธง KID’S Multi Arts Camp และรอยยิ้มที่ไม่ต้องห่วงหล่อ',
-          'พี่ทศยังเป็นยักษ์ตัวเดิม เพียงแต่สีเขียวที่เคยขรึมถูกบิดให้สดขึ้นเป็นฟ้าอมเขียว สัดส่วนที่เคยสง่าถูกทอนให้ป้อมกลม แล้วปล่อยให้เขาลอยอยู่บนเมฆไทยอย่างสบายใจ รายละเอียดของชฎา ลายกนก และเครื่องทรงยังอยู่ตรงนั้น แต่วันนี้เขาไม่ต้องใช้ความน่าเกรงขามเพื่อบอกว่าเขาเป็นใคร',
-          'งานชิ้นนี้เป็นพื้นที่เล็ก ๆ ให้ความเป็นเด็กในตัวเราได้กลับมาหายใจ และเป็นวิธีของผมในการพาศิลปะไทยออกมาเดินเล่นกับเด็ก ๆ อีกครั้ง'
-        ],
+          'เรื่องเล่าจากรถบัสระยอง 2RYG023 ปีแห่งจุดเริ่มต้นของ Kid’s Multi Arts CAMP เสื้อสีครีมกุ๊นคอ–แขนสีสมอ ใส่คู่ครอบครัวได้ทั้งเด็กและผู้ใหญ่',
+        artistNoteParagraphs: [],
+        sizeChartType: 'SH06',
         defaultImages: {
-          BLK: buildV10Images('sh01-blk'),
-          WHT: buildV10Images('sh01-wht')
+          CRM: buildSh06Images()
         }
       },
       'IP-SH02': {
         designKey: 'IP-SH02',
         order: 2,
         displayName: 'พี่สหัส | OVERFLOW',
+        subtitle: '',
         shortDescription:
           'ความสุขแบบเกินพอดี เมื่อเหล่ายักษ์วางเกราะ สวมสูท และปล่อยให้ค่ำคืนเป็นของพวกเขาเอง',
         artistNoteParagraphs: [
@@ -148,29 +204,49 @@
           'สูทขาว โบว์แดง และบัลลังก์สีน้ำเงินตัดทอง กลายเป็นฉากของค่ำคืนที่เหล่ายักษ์ได้ใช้หลายมือไปกับความสุขแทนอาวุธ ทั้งชนแก้ว หยิบพิซซ่า และกินของอร่อยกับพวกพ้อง ผมจงใจเอาความคลาสสิกของดินเนอร์แบบตะวันตกมาชนกับความจัดจ้านของศิลปะไทย โดยมีนางวิเสทในลุคใหม่เข้ามาเติมความกวนให้วงเลี้ยง',
           'ลายเล็ก ๆ ที่อกซ้ายคือออเดิร์ฟ ส่วนด้านหลังคือเรื่องราวที่เฉลยว่าจานนั้นมาจากไหน ผมอยากให้คนดูสนุกกับการค้นพบรายละเอียดเหมือนเป็นแขกอีกคนในงานเลี้ยง เพราะบางครั้ง ตำนานก็ไม่ต้องยิ่งใหญ่ไปกว่าช่วงเวลาที่เราได้อยู่กับคนของเรา'
         ],
+        sizeChartType: 'STANDARD_12_15',
         defaultImages: {
           BLK: buildV10Images('sh02-blk'),
           WHT: buildV10Images('sh02-wht')
         }
+      },
+      'IP-SH01': {
+        designKey: 'IP-SH01',
+        order: 3,
+        displayName: 'พี่ทศ | FLOAT',
+        subtitle: '',
+        shortDescription:
+          'ยักษ์ใหญ่ในวันที่ไม่ต้องยิ่งใหญ่ ปล่อยให้ความซน ความสุข และเด็กที่ยังอยู่ข้างในได้ออกมาเล่นอีกครั้ง',
+        artistNoteParagraphs: [
+          'ผมไม่ได้อยากให้ทศกัณฐ์เลิกเป็นยักษ์ แค่อยากให้เขามีวันหยุดจากการเป็นยักษ์บ้าง สำหรับผม เขาเป็นตัวละครที่โคตรจะมนุษย์ ทั้งความรัก ความดื้อรั้น และความเปราะบางที่ซ่อนอยู่ใต้เครื่องทรงอันยิ่งใหญ่ ผมเลยลองวางอาวุธในมือของเขาลง แล้วแทนที่ด้วยลูกโป่ง ธง KID’S Multi Arts Camp และรอยยิ้มที่ไม่ต้องห่วงหล่อ',
+          'พี่ทศยังเป็นยักษ์ตัวเดิม เพียงแต่สีเขียวที่เคยขรึมถูกบิดให้สดขึ้นเป็นฟ้าอมเขียว สัดส่วนที่เคยสง่าถูกทอนให้ป้อมกลม แล้วปล่อยให้เขาลอยอยู่บนเมฆไทยอย่างสบายใจ รายละเอียดของชฎา ลายกนก และเครื่องทรงยังอยู่ตรงนั้น แต่วันนี้เขาไม่ต้องใช้ความน่าเกรงขามเพื่อบอกว่าเขาเป็นใคร',
+          'งานชิ้นนี้เป็นพื้นที่เล็ก ๆ ให้ความเป็นเด็กในตัวเราได้กลับมาหายใจ และเป็นวิธีของผมในการพาศิลปะไทยออกมาเดินเล่นกับเด็ก ๆ อีกครั้ง'
+        ],
+        sizeChartType: 'STANDARD_12_15',
+        defaultImages: {
+          BLK: buildV10Images('sh01-blk'),
+          WHT: buildV10Images('sh01-wht')
+        }
       }
     },
 
-    // ข้อมูลจำลองสำรอง (ใช้เฉพาะเมื่อตั้งค่า MOCK_MODE: true)
+    // ข้อมูลจำลองสำรอง (STAGING: คง Store_Status = CLOSED จนกว่าจะผ่าน UAT และเปิดรอบสาธารณะ)
     MOCK_DATA: {
       settings: {
-        Store_Status: 'OPEN',
+        Store_Status: 'CLOSED',
         Delivery_Fee: 60,
         Free_Shipping_Min: 0,
-        Free_Shipping_Min_Qty: 3,
+        Free_Shipping_Min_Qty: 5,
         Promo_Active: 'TRUE',
-        Promo_Scope: 'ONLY_SH02',
-        Bundle_Discount_Rule: '2:50,3:80,4:120,5+:32',
-        Promo_Label: 'Family Set พี่สหัส',
-        Current_Preorder_Batch: 'BATCH-2026-01',
+        Promo_Scope: 'SH02,SH06',
+        Promo_Mix_Mode: 'PER_ELIGIBLE_DESIGN',
+        Bundle_Discount_Rule: '2:30,3:60,4:90,5+:18',
+        Promo_Label: 'ส่วนลดชุดสุดคุ้ม (Family / Set)',
+        Current_Preorder_Batch: 'BATCH-2026-02',
         QR_Image_URL: 'images/sys-qr-pay.png',
-        Bank_Account_Info: 'ธนาคารยูโอบี (UOB) | เลขบัญชี 123-4-56789-0 | ชื่อบัญชี KMA STUDIO',
+        Bank_Account_Info: 'UOB / 369 359 6260 / จักรพันธ์ กรัณฑรัตน์',
         Default_Terms:
-          'กรุณาตรวจสอบรายละเอียดสี ขนาด และจำนวนสินค้าให้ถูกต้องก่อนยืนยันคำสั่งซื้อ หากต้องการเปลี่ยนขนาด กรุณาติดต่อเราก่อนปิดรอบการผลิต'
+          'กรุณาตรวจสอบรายละเอียดสี ขนาด และจำนวนสินค้าให้ถูกต้องก่อนยืนยันคำสั่งซื้อ'
       },
       products: MOCK_PRODUCTS
     }

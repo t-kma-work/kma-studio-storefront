@@ -1,6 +1,6 @@
 /**
- * KMA STUDIO — Storefront Application Logic v2.3.2 (Vanilla ES6, Zero-Build)
- * Silk Jade & Pearl V1.1 · Tier 1 Pricing & Formula C Promo Engine · UTM Tracking
+ * KMA STUDIO — Storefront Application Logic v2.4.0 (BATCH-2026-02 / SH06 Integration)
+ * Silk Jade & Pearl V1.1 · PER_ELIGIBLE_DESIGN Promo Engine · Separated SH06 Size Chart · Drop 2 UTM Tracking
  * Preserves Backend API Contract (doGet / doPost) strictly.
  */
 (function () {
@@ -9,25 +9,46 @@
   const CONFIG = window.KMA_CONFIG || {};
   const DESIGNS_META = CONFIG.DESIGNS || {};
 
-  // Formula C Safe Fallback Defaults (used ONLY when 00_Settings key is blank/missing)
+  // Safe Fallback Defaults (STAGING LOCK: Store_Status defaults to CLOSED until UAT sign-off)
+  const DEFAULT_STORE_STATUS = 'CLOSED';
   const DEFAULT_DELIVERY_FEE = 60;
   const DEFAULT_FREE_SHIPPING_MIN_QTY = 5;
-  const DEFAULT_PROMO_SCOPE = 'ONLY_SH02';
+  const DEFAULT_PROMO_SCOPE = 'SH02,SH06';
+  const DEFAULT_PROMO_MIX_MODE = 'PER_ELIGIBLE_DESIGN';
   const DEFAULT_BUNDLE_DISCOUNT_RULE = '2:30,3:60,4:90,5+:18';
-  const DEFAULT_PROMO_LABEL = 'ข้อเสนอพิเศษชุดครอบครัว — Family Set';
-  const FAMILY_SET_DISCOUNT_LABEL = 'ส่วนลดชุดครอบครัว (Family Set)';
+  const DEFAULT_PROMO_LABEL = 'ส่วนลดชุดสุดคุ้ม (Family / Set)';
+  const FAMILY_SET_DISCOUNT_LABEL = 'ส่วนลดชุดสุดคุ้ม (Family / Set)';
   const UTM_STORAGE_KEY = 'kma_utm_params';
+  const DROP2_UTM_CONTENTS = [
+    'kw_hanuman',
+    'hanuman_parents',
+    'hanuman_launch',
+    'hanuman_family',
+    'size_guide'
+  ];
 
-  // ==================== UTM TRACKING (v2.3.2) ====================
-  function captureUtmParams() {
+  // ==================== UTM TRACKING (v2.3.2 -> BATCH-2026-02) ====================
+  function sanitizeUtmValue(raw) {
+    return String(raw == null ? '' : raw)
+      .replace(/[\r\n\t<>]/g, '')
+      .trim()
+      .slice(0, 120);
+  }
+
+  function captureUtmParams(searchOverride) {
     try {
-      if (typeof window === 'undefined' || !window.location) return null;
-      const params = new URLSearchParams(window.location.search || '');
+      const searchStr =
+        searchOverride != null
+          ? String(searchOverride)
+          : typeof window !== 'undefined' && window.location
+          ? window.location.search || ''
+          : '';
+      const params = new URLSearchParams(searchStr);
       const utm = {
-        utm_source: String(params.get('utm_source') || '').trim(),
-        utm_medium: String(params.get('utm_medium') || '').trim(),
-        utm_campaign: String(params.get('utm_campaign') || '').trim(),
-        utm_content: String(params.get('utm_content') || '').trim()
+        utm_source: sanitizeUtmValue(params.get('utm_source')),
+        utm_medium: sanitizeUtmValue(params.get('utm_medium')),
+        utm_campaign: sanitizeUtmValue(params.get('utm_campaign')),
+        utm_content: sanitizeUtmValue(params.get('utm_content'))
       };
       const hasAnyUtm = Boolean(
         utm.utm_source || utm.utm_medium || utm.utm_campaign || utm.utm_content
@@ -49,10 +70,10 @@
       if (!raw) return empty;
       const parsed = JSON.parse(raw);
       return {
-        utm_source: String((parsed && parsed.utm_source) || '').trim(),
-        utm_medium: String((parsed && parsed.utm_medium) || '').trim(),
-        utm_campaign: String((parsed && parsed.utm_campaign) || '').trim(),
-        utm_content: String((parsed && parsed.utm_content) || '').trim()
+        utm_source: sanitizeUtmValue(parsed && parsed.utm_source),
+        utm_medium: sanitizeUtmValue(parsed && parsed.utm_medium),
+        utm_campaign: sanitizeUtmValue(parsed && parsed.utm_campaign),
+        utm_content: sanitizeUtmValue(parsed && parsed.utm_content)
       };
     } catch (e) {
       return empty;
@@ -60,30 +81,40 @@
   }
 
   // Capture UTM immediately upon script load so values persist across browsing
-  captureUtmParams();
+  const initialCapturedUtm = captureUtmParams();
   window.captureUtmParams = captureUtmParams;
   window.getStoredUtmParams = getStoredUtmParams;
+  window.DROP2_UTM_CONTENTS = DROP2_UTM_CONTENTS;
 
   const COLOR_META = {
-    BLK: { code: 'BLK', label: 'สีดำ', hex: '#1D1C1A', border: '#1D1C1A' },
-    WHT: { code: 'WHT', label: 'สีขาว', hex: '#FFFFFF', border: '#82766E' }
+    CRM: {
+      code: 'CRM',
+      label: 'สีครีม กุ๊นคอ–แขนสีสมอ',
+      pdfLabel: 'ครีมกุ๊นสีสมอ',
+      hex: '#F3EAD8',
+      border: '#1F6E7A'
+    },
+    BLK: { code: 'BLK', label: 'สีดำ', pdfLabel: 'สีดำ', hex: '#1D1C1A', border: '#1D1C1A' },
+    WHT: { code: 'WHT', label: 'สีขาว', pdfLabel: 'สีขาว', hex: '#FFFFFF', border: '#82766E' }
   };
 
   const state = {
     // 'catalog' | 'detail' | 'cart' | 'customer' | 'payment' | 'confirmation'
     view: 'catalog',
+    sizeChartTab: 'SH06', // 'SH06' | 'STANDARD'
     isSubmitting: false,
     slipPreparing: false,
     settings: {
-      Store_Status: 'OPEN',
+      Store_Status: DEFAULT_STORE_STATUS,
       Delivery_Fee: DEFAULT_DELIVERY_FEE,
       Free_Shipping_Min: 0,
       Free_Shipping_Min_Qty: DEFAULT_FREE_SHIPPING_MIN_QTY,
       Promo_Active: 'FALSE',
       Promo_Scope: DEFAULT_PROMO_SCOPE,
+      Promo_Mix_Mode: DEFAULT_PROMO_MIX_MODE,
       Bundle_Discount_Rule: DEFAULT_BUNDLE_DISCOUNT_RULE,
       Promo_Label: DEFAULT_PROMO_LABEL,
-      Current_Preorder_Batch: '',
+      Current_Preorder_Batch: 'BATCH-2026-02',
       QR_Image_URL: '',
       Bank_Account_Info: '',
       Default_Terms: ''
@@ -221,26 +252,44 @@
 
   function deriveDesignGroup(item) {
     if (!item) return 'OTHER';
-    if (item.designGroup) return String(item.designGroup).trim().toUpperCase();
-    const raw = String(
-      item.ipDesignRef ||
-        item.IP_Design_Ref ||
-        item.designKey ||
-        item.skuId ||
-        item.SKU_ID ||
-        item.sku_id ||
-        ''
-    )
+    if (item.designGroup) {
+      const explicit = String(item.designGroup).trim().toUpperCase();
+      if (explicit && explicit !== 'OTHER') return explicit;
+    }
+    const combined = [
+      item.ipDesignRef,
+      item.IP_Design_Ref,
+      item.designKey,
+      item.skuId,
+      item.SKU_ID,
+      item.sku_id,
+      item.productName,
+      item.Product_Name
+    ]
+      .filter(Boolean)
+      .join(' ')
       .trim()
       .toUpperCase();
 
-    if (raw.indexOf('SH01') !== -1) return 'SH01';
-    if (raw.indexOf('SH02') !== -1) return 'SH02';
+    if (combined.indexOf('SH06') !== -1 || combined.indexOf('SHIRT06') !== -1 || combined.indexOf('RAYONG RIDE') !== -1 || combined.indexOf('พี่หนุ') !== -1) {
+      return 'SH06';
+    }
+    if (combined.indexOf('SH02') !== -1 || combined.indexOf('SHIRT02') !== -1 || combined.indexOf('OVERFLOW') !== -1 || combined.indexOf('พี่สหัส') !== -1) {
+      return 'SH02';
+    }
+    if (combined.indexOf('SH01') !== -1 || combined.indexOf('SHIRT01') !== -1 || combined.indexOf('FLOAT') !== -1 || combined.indexOf('พี่ทศ') !== -1) {
+      return 'SH01';
+    }
 
-    const prefixMatch = raw.match(/^(?:IP-|KMA-)([A-Z0-9]+)/);
+    const firstToken = String(
+      item.ipDesignRef || item.IP_Design_Ref || item.designKey || item.skuId || item.SKU_ID || item.sku_id || ''
+    )
+      .trim()
+      .toUpperCase();
+    const prefixMatch = firstToken.match(/^(?:IP-|KMA-)([A-Z0-9]+)/);
     if (prefixMatch) return prefixMatch[1];
 
-    return raw.replace(/-(BLK|WHT|BLACK|WHITE).*$/, '') || 'OTHER';
+    return firstToken.replace(/-(BLK|WHT|CRM|BLACK|WHITE|CREAM).*$/, '') || 'OTHER';
   }
 
   function parseBundleDiscountRule(ruleStr) {
@@ -257,8 +306,10 @@
       const kv = token.split(':');
       if (kv.length !== 2) continue;
       const keyPart = String(kv[0] || '').trim();
-      const valNum = Number(String(kv[1] || '').trim());
-      if (isNaN(valNum) || valNum < 0) continue;
+      const cleanedValStr = String(kv[1] || '').replace(/[^0-9.-]/g, '');
+      const parsedVal = Number(cleanedValStr);
+      if (!cleanedValStr || isNaN(parsedVal)) continue;
+      const valNum = Math.abs(parsedVal);
 
       if (/\+$/.test(keyPart)) {
         const minQty = Math.floor(Number(keyPart.slice(0, -1)));
@@ -297,6 +348,41 @@
     return 0;
   }
 
+  function resolvePromoModeAndGroups(rawScope, rawMixMode) {
+    const scopeStr = toStringOrDefault(rawScope, DEFAULT_PROMO_SCOPE).toUpperCase();
+    const mixStr = toStringOrDefault(rawMixMode, DEFAULT_PROMO_MIX_MODE).toUpperCase();
+
+    if (scopeStr === 'OFF' || mixStr === 'OFF') {
+      return { mode: 'OFF', eligibleGroups: [] };
+    }
+    if (scopeStr === 'ONLY_SH02') {
+      return { mode: 'PER_ELIGIBLE_DESIGN', eligibleGroups: ['SH02'] };
+    }
+    if (scopeStr === 'ONLY_SH06') {
+      return { mode: 'PER_ELIGIBLE_DESIGN', eligibleGroups: ['SH06'] };
+    }
+    if (scopeStr === 'PER_DESIGN') {
+      return { mode: 'PER_DESIGN', eligibleGroups: null };
+    }
+    if (scopeStr === 'ALL_MIX') {
+      return { mode: 'ALL_MIX', eligibleGroups: null };
+    }
+    if (scopeStr === 'PER_ELIGIBLE_DESIGN') {
+      return { mode: 'PER_ELIGIBLE_DESIGN', eligibleGroups: ['SH02', 'SH06'] };
+    }
+
+    const tokens = scopeStr
+      .split(/[,;|]+/)
+      .map((t) => deriveDesignGroup({ designKey: t.trim() }))
+      .filter((g) => g && g !== 'OTHER');
+    const uniqueGroups = Array.from(new Set(tokens));
+    if (uniqueGroups.length === 0) {
+      return { mode: 'OFF', eligibleGroups: [] };
+    }
+    const mode = mixStr === 'ALL_MIX' || mixStr === 'ELIGIBLE_MIX' ? 'ELIGIBLE_MIX' : 'PER_ELIGIBLE_DESIGN';
+    return { mode, eligibleGroups: uniqueGroups };
+  }
+
   /**
    * Identical Pure Pricing Helper to backend/Code.gs calculateOrderPricing()
    */
@@ -306,9 +392,11 @@
 
     const promoActive = isTruthy(cfg.Promo_Active);
     const promoScope = toStringOrDefault(cfg.Promo_Scope, DEFAULT_PROMO_SCOPE).toUpperCase();
+    const promoMixMode = toStringOrDefault(cfg.Promo_Mix_Mode, DEFAULT_PROMO_MIX_MODE).toUpperCase();
     const ruleStr = toStringOrDefault(cfg.Bundle_Discount_Rule, DEFAULT_BUNDLE_DISCOUNT_RULE);
     const promoLabel = toStringOrDefault(cfg.Promo_Label, DEFAULT_PROMO_LABEL);
     const parsedRule = parseBundleDiscountRule(ruleStr);
+    const resolvedPromo = resolvePromoModeAndGroups(promoScope, promoMixMode);
 
     let grossSubtotal = 0;
     let totalCartQty = 0;
@@ -336,21 +424,45 @@
 
     let rawDiscount = 0;
     let qualifyingQty = 0;
-    if (promoActive && promoScope !== 'OFF' && ruleStr) {
-      if (promoScope === 'ONLY_SH02') {
-        qualifyingQty = qtyByGroup.SH02 || 0;
-        rawDiscount = computeBundleDiscountForQty(qualifyingQty, parsedRule);
-      } else if (promoScope === 'PER_DESIGN') {
-        const groups = Object.keys(qtyByGroup);
-        for (let g = 0; g < groups.length; g++) {
-          const gQty = qtyByGroup[groups[g]] || 0;
+    const discountByGroup = {};
+
+    if (promoActive && resolvedPromo.mode !== 'OFF' && ruleStr) {
+      if (resolvedPromo.mode === 'PER_ELIGIBLE_DESIGN') {
+        const targets = resolvedPromo.eligibleGroups || [];
+        for (let g = 0; g < targets.length; g++) {
+          const grp = targets[g];
+          const gQty = qtyByGroup[grp] || 0;
           const gDisc = computeBundleDiscountForQty(gQty, parsedRule);
           if (gDisc > 0) {
+            discountByGroup[grp] = gDisc;
             qualifyingQty += gQty;
             rawDiscount += gDisc;
           }
         }
-      } else if (promoScope === 'ALL_MIX') {
+      } else if (resolvedPromo.mode === 'ELIGIBLE_MIX') {
+        const targets = resolvedPromo.eligibleGroups || [];
+        let sumEligibleQty = 0;
+        for (let g = 0; g < targets.length; g++) {
+          sumEligibleQty += qtyByGroup[targets[g]] || 0;
+        }
+        const mixDisc = computeBundleDiscountForQty(sumEligibleQty, parsedRule);
+        if (mixDisc > 0) {
+          qualifyingQty = sumEligibleQty;
+          rawDiscount = mixDisc;
+        }
+      } else if (resolvedPromo.mode === 'PER_DESIGN') {
+        const groups = Object.keys(qtyByGroup);
+        for (let g = 0; g < groups.length; g++) {
+          const grp = groups[g];
+          const gQty = qtyByGroup[grp] || 0;
+          const gDisc = computeBundleDiscountForQty(gQty, parsedRule);
+          if (gDisc > 0) {
+            discountByGroup[grp] = gDisc;
+            qualifyingQty += gQty;
+            rawDiscount += gDisc;
+          }
+        }
+      } else if (resolvedPromo.mode === 'ALL_MIX') {
         qualifyingQty = totalCartQty;
         rawDiscount = computeBundleDiscountForQty(totalCartQty, parsedRule);
       }
@@ -373,19 +485,21 @@
     const shippingFee = !isDelivery ? 0 : isFreeShipping ? 0 : deliveryFee;
     const grandTotal = netSubtotal + shippingFee;
 
-    const effectivePromoLabel = promoLabel || DEFAULT_PROMO_LABEL;
-    const promoDisplayLabel =
-      discountAmount > 0 && promoScope === 'ONLY_SH02' && qualifyingQty > 0
-        ? `${effectivePromoLabel} (ลายพี่สหัส ${qualifyingQty} ตัว)`
-        : effectivePromoLabel;
+    const effectivePromoLabel = FAMILY_SET_DISCOUNT_LABEL;
+    const groupBreakdownTokens = Object.keys(discountByGroup).map(
+      (grp) => `${grp}:-${discountByGroup[grp]}`
+    );
+    const detailMeta =
+      groupBreakdownTokens.length > 0
+        ? `${resolvedPromo.mode} ${groupBreakdownTokens.join(', ')}: -${discountAmount} THB`
+        : `${promoScope}: -${discountAmount} THB`;
     const promoDetail =
-      discountAmount > 0
-        ? `${promoDisplayLabel} [${promoScope}: -${discountAmount} THB]`
-        : '';
+      discountAmount > 0 ? `${FAMILY_SET_DISCOUNT_LABEL} [${detailMeta}]` : '';
 
     return {
       grossSubtotal,
       discountAmount,
+      discountByGroup,
       netSubtotal,
       shippingFee,
       grandTotal,
@@ -400,8 +514,10 @@
       freeMinAmt,
       promoActive,
       promoScope,
-      promoLabel: effectivePromoLabel,
-      promoDisplayLabel,
+      promoMixMode: resolvedPromo.mode,
+      eligibleGroups: resolvedPromo.eligibleGroups,
+      promoLabel: promoLabel || effectivePromoLabel,
+      promoDisplayLabel: FAMILY_SET_DISCOUNT_LABEL,
       promoDetail,
       parsedRule
     };
@@ -410,28 +526,34 @@
   // Expose pure pricing helper for automated verification & parity checks
   window.calculateOrderPricing = calculateOrderPricing;
 
-  function doesDesignQualifyForPromo(designKey) {
-    if (!isTruthy(state.settings.Promo_Active)) return false;
-    const scope = toStringOrDefault(state.settings.Promo_Scope, DEFAULT_PROMO_SCOPE).toUpperCase();
-    const rule = toStringOrDefault(state.settings.Bundle_Discount_Rule, DEFAULT_BUNDLE_DISCOUNT_RULE);
-    if (!rule || scope === 'OFF') return false;
+  function getDesignFriendlyTitle(groupCode) {
+    if (groupCode === 'SH06') return 'พี่หนุ | RAYONG RIDE';
+    if (groupCode === 'SH02') return 'พี่สหัส | OVERFLOW';
+    if (groupCode === 'SH01') return 'พี่ทศ | FLOAT';
+    return groupCode;
+  }
+
+  function doesDesignQualifyForPromo(designKey, settingsOverride) {
+    const cfg = settingsOverride || state.settings;
+    if (!isTruthy(cfg.Promo_Active)) return false;
+    const rule = toStringOrDefault(cfg.Bundle_Discount_Rule, DEFAULT_BUNDLE_DISCOUNT_RULE);
+    if (!rule) return false;
+    const resolved = resolvePromoModeAndGroups(cfg.Promo_Scope, cfg.Promo_Mix_Mode);
+    if (resolved.mode === 'OFF') return false;
+    if (resolved.mode === 'PER_DESIGN' || resolved.mode === 'ALL_MIX') return true;
     const group = deriveDesignGroup({ designKey });
-    if (scope === 'ONLY_SH02') return group === 'SH02';
-    if (scope === 'PER_DESIGN' || scope === 'ALL_MIX') return true;
-    return false;
+    return Array.isArray(resolved.eligibleGroups) && resolved.eligibleGroups.indexOf(group) !== -1;
   }
 
   function buildPromoBoxHeading(designKey, settingsOverride) {
+    const group = deriveDesignGroup({ designKey });
+    const designName = getDesignFriendlyTitle(group);
     const cfg = settingsOverride || state.settings;
-    const baseLabel = toStringOrDefault(cfg.Promo_Label, DEFAULT_PROMO_LABEL);
-    const scope = toStringOrDefault(cfg.Promo_Scope, DEFAULT_PROMO_SCOPE).toUpperCase();
-    if (scope === 'ONLY_SH02') {
-      if (baseLabel.indexOf('พี่สหัส') !== -1 || baseLabel.toUpperCase().indexOf('OVERFLOW') !== -1) {
-        return baseLabel;
-      }
-      return `${baseLabel} (เฉพาะลาย พี่สหัส | OVERFLOW)`;
+    const resolved = resolvePromoModeAndGroups(cfg.Promo_Scope, cfg.Promo_Mix_Mode);
+    if (resolved.mode === 'PER_ELIGIBLE_DESIGN' && designName) {
+      return `ข้อเสนอพิเศษชุดสุดคุ้ม — Family / Set (นับจำนวนเฉพาะลาย ${designName})`;
     }
-    return baseLabel;
+    return 'ข้อเสนอพิเศษชุดสุดคุ้ม — Family / Set';
   }
 
   function buildPromoBoxLines(designKey, settingsOverride) {
@@ -440,11 +562,10 @@
     const parsed = parseBundleDiscountRule(ruleStr);
     if (!parsed.orderedSummary.length) return [];
 
-    const scope = toStringOrDefault(cfg.Promo_Scope, DEFAULT_PROMO_SCOPE).toUpperCase();
+    const resolved = resolvePromoModeAndGroups(cfg.Promo_Scope, cfg.Promo_Mix_Mode);
     const freeMinQty = toNumberOrDefault(cfg.Free_Shipping_Min_Qty, DEFAULT_FREE_SHIPPING_MIN_QTY);
     const lines = [];
 
-    // Discount tier summary (never exposes raw per-piece math such as 5+:18 or ลดตัวละ X)
     const exactTiers = parsed.exactTiers || {};
     if (
       exactTiers[2] > 0 &&
@@ -453,9 +574,11 @@
       parsed.openTiers.length > 0
     ) {
       lines.push(
-        `จับคู่ครบ 2 ตัว รับส่วนลดทันที ${formatMoney(exactTiers[2])} บาท · ครบ 3 ตัว ลด ${formatMoney(
-          exactTiers[3]
-        )} บาท · ครบ 4 ตัวขึ้นไป ลดเริ่มต้น ${formatMoney(exactTiers[4])} บาท`
+        `เลือกคละไซซ์เด็กและผู้ใหญ่ในลายเดียวกัน ครบ 2 ตัว ลดทันที ${formatMoney(
+          exactTiers[2]
+        )} บาท · ครบ 3 ตัว ลด ${formatMoney(exactTiers[3])} บาท · ครบ 4 ตัวขึ้นไป ลดเริ่มต้น ${formatMoney(
+          exactTiers[4]
+        )} บาท`
       );
     } else {
       const tierParts = parsed.orderedSummary.map((t, idx) => {
@@ -470,17 +593,13 @@
       lines.push(tierParts.join(' · '));
     }
 
-    if (scope === 'PER_DESIGN') {
-      const designObj = state.designMap[designKey];
-      const name = (designObj && designObj.displayName) || 'ผลงานรุ่นนี้';
-      lines.unshift(`เลือกคละสีและไซซ์ของผลงาน ${name} รับส่วนลดทันทีในตะกร้า`);
-    } else if (scope === 'ALL_MIX') {
+    if (resolved.mode === 'ALL_MIX') {
       lines.unshift('เลือกคละสี ไซซ์ และลายได้ทุกรุ่น รับส่วนลดทันทีในตะกร้า');
     }
 
     if (freeMinQty > 0) {
       lines.push(
-        `พิเศษ! สั่งรวมทั้งตะกร้าครบ ${freeMinQty} ตัวขึ้นไป (คละได้ทุกลาย) รับสิทธิ์จัดส่งฟรีทันที`
+        `พิเศษ! สั่งรวมทั้งตะกร้าครบ ${freeMinQty} ตัวขึ้นไป (คละได้ครบทั้ง 3 ลาย) รับสิทธิ์จัดส่งฟรีทันที`
       );
     }
 
@@ -491,39 +610,54 @@
   window.buildPromoBoxLines = buildPromoBoxLines;
 
   /**
-   * Pure Cart Promo & Shipping Nudge Builder (v2.3.1)
-   * Includes warm non-intrusive clarification when cart has items but 0 SH02 pieces.
+   * Pure Cart Promo & Shipping Nudge Builder (BATCH-2026-02 PER_ELIGIBLE_DESIGN)
    */
   function buildCartPromoNudges(pricing) {
     if (!pricing || !pricing.totalCartQty || pricing.totalCartQty <= 0) return [];
     const nudges = [];
-    const qSh02 = (pricing.qtyByGroup && pricing.qtyByGroup.SH02) || 0;
     const parsed = pricing.parsedRule || parseBundleDiscountRule(DEFAULT_BUNDLE_DISCOUNT_RULE);
     const tier2Discount = computeBundleDiscountForQty(2, parsed);
     const tier3Discount = computeBundleDiscountForQty(3, parsed);
     const tier4Discount = computeBundleDiscountForQty(4, parsed);
 
-    if (pricing.promoActive && pricing.promoScope === 'ONLY_SH02') {
-      if (qSh02 === 0) {
+    if (pricing.promoActive && pricing.promoMixMode === 'PER_ELIGIBLE_DESIGN') {
+      const eligible = Array.isArray(pricing.eligibleGroups) ? pricing.eligibleGroups : ['SH02', 'SH06'];
+      let totalEligibleInCart = 0;
+
+      // Preferred order for nudges: SH06 first, then SH02
+      const orderedEligible = ['SH06', 'SH02'].filter((g) => eligible.indexOf(g) !== -1);
+      eligible.forEach((g) => {
+        if (orderedEligible.indexOf(g) === -1) orderedEligible.push(g);
+      });
+
+      orderedEligible.forEach((grp) => {
+        const q = (pricing.qtyByGroup && pricing.qtyByGroup[grp]) || 0;
+        totalEligibleInCart += q;
+        if (q === 1 && tier2Discount > 0) {
+          const title = getDesignFriendlyTitle(grp);
+          nudges.push({
+            type: 'nudge',
+            ctaAction: grp === 'SH06' ? 'open-sh06' : grp === 'SH02' ? 'open-sh02' : 'go-catalog',
+            ctaLabel: 'เลือกเพิ่ม',
+            message: `เพิ่มผลงาน ${title} อีก 1 ตัว รับส่วนลดชุดสุดคุ้มทันที ${formatMoney(
+              tier2Discount
+            )} บาท`
+          });
+        }
+      });
+
+      if (totalEligibleInCart === 0) {
         const d2 = tier2Discount > 0 ? tier2Discount : 30;
         const d3 = tier3Discount > 0 ? tier3Discount : 60;
         const d4 = tier4Discount > 0 ? tier4Discount : 90;
+        const namesText = orderedEligible.map((g) => getDesignFriendlyTitle(g)).join(' และ ');
         nudges.push({
           type: 'info',
-          ctaAction: 'open-sh02',
-          ctaLabel: 'ชมลายพี่สหัส',
-          message: `ข้อเสนอพิเศษชุดครอบครัว (Family Set) จัดให้เฉพาะลาย พี่สหัส | OVERFLOW — จับคู่ครบ 2 ตัว ลด ${formatMoney(
+          ctaAction: orderedEligible.indexOf('SH06') !== -1 ? 'open-sh06' : 'open-sh02',
+          ctaLabel: orderedEligible.indexOf('SH06') !== -1 ? 'ชมลายพี่หนุ' : 'ชมลายพี่สหัส',
+          message: `ส่วนลดชุดสุดคุ้ม (Family / Set) จัดให้สำหรับลาย ${namesText} (นับจำนวนแยกตามลาย) — ครบ 2 ตัว ลด ${formatMoney(
             d2
           )} บาท · 3 ตัว ลด ${formatMoney(d3)} บาท · 4 ตัวขึ้นไป ลดเริ่มต้น ${formatMoney(d4)} บาท`
-        });
-      } else if (qSh02 === 1 && tier2Discount > 0) {
-        nudges.push({
-          type: 'nudge',
-          ctaAction: 'go-catalog',
-          ctaLabel: 'เลือกเพิ่ม',
-          message: `เพิ่มผลงาน พี่สหัส | OVERFLOW อีก 1 ตัว รับส่วนลดชุดทันที ${formatMoney(
-            tier2Discount
-          )} บาท`
         });
       }
     }
@@ -534,7 +668,7 @@
         type: 'nudge',
         ctaAction: 'go-catalog',
         ctaLabel: 'เลือกเพิ่ม',
-        message: `เพิ่มสินค้าอีก ${neededQty} ตัว (คละได้ทุกลาย) รับสิทธิ์จัดส่งฟรี`
+        message: `เพิ่มสินค้าอีก ${neededQty} ตัว (คละได้ครบทั้ง 3 ลาย) รับสิทธิ์จัดส่งฟรี`
       });
     }
 
@@ -636,7 +770,19 @@
     const name = String(raw.Product_Name || '').trim();
 
     if (
+      ref.includes('IP-SH06') ||
+      ref.includes('SHIRT06') ||
+      ref.includes('SH06') ||
+      sku.includes('SH06') ||
+      name.includes('พี่หนุ') ||
+      name.includes('หนุมาน') ||
+      name.toUpperCase().includes('RAYONG RIDE')
+    ) {
+      return 'IP-SH06';
+    }
+    if (
       ref.includes('IP-SH01') ||
+      ref.includes('SHIRT01') ||
       ref.includes('SH01') ||
       sku.includes('SH01') ||
       name.includes('พี่ทศ') ||
@@ -647,6 +793,7 @@
     }
     if (
       ref.includes('IP-SH02') ||
+      ref.includes('SHIRT02') ||
       ref.includes('SH02') ||
       sku.includes('SH02') ||
       name.includes('พี่สหัส') ||
@@ -656,7 +803,7 @@
       return 'IP-SH02';
     }
     if (ref) {
-      return ref.replace(/-(BLK|WHT|BLACK|WHITE)$/i, '');
+      return ref.replace(/-(BLK|WHT|CRM|BLACK|WHITE|CREAM)$/i, '');
     }
     return name || sku;
   }
@@ -673,6 +820,16 @@
     ).toUpperCase();
 
     if (
+      combined.includes('-CRM') ||
+      combined.includes('CREAM') ||
+      combined.includes('ครีม') ||
+      combined.includes('สีสมอ') ||
+      combined.includes('SH06') ||
+      combined.includes('SHIRT06')
+    ) {
+      return 'CRM';
+    }
+    if (
       combined.includes('WHT') ||
       combined.includes('WHITE') ||
       combined.includes('สีขาว') ||
@@ -685,47 +842,72 @@
 
   function parseSizeInfo(sizeLabel, skuId) {
     const rawLabel = String(sizeLabel || '').trim();
-    const upper = (rawLabel + ' ' + String(skuId || '')).toUpperCase();
+    const hintMatch = rawLabel.match(/\(([^)]+)\)/);
+    const specHint = hintMatch ? hintMatch[1].trim() : '';
+    const cleanLabel = rawLabel.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+    const skuStr = String(skuId || '').trim().toUpperCase();
+    const upper = (cleanLabel + ' ' + skuStr).toUpperCase();
 
+    // 1) Kids numeric sizes (12, 13, 14, 15 — SH01 & SH02)
     const kidNumMatch =
-      rawLabel.match(/(?:เด็ก|kid|k)?\s*(12|13|14|15)\b/i) ||
-      String(skuId || '').match(/K(12|13|14|15)\b/i);
+      cleanLabel.match(/(?:เด็ก|kid|k)?\s*(12|13|14|15)\b/i) ||
+      skuStr.match(/K(12|13|14|15)\b/i);
     if (kidNumMatch) {
       const n = kidNumMatch[1];
       return {
         group: 'KID',
         sizeKey: 'KID_' + n,
         displayLabel: 'เด็ก ' + n,
+        specHint: specHint,
         rank: 10 + Number(n)
       };
     }
 
+    // 2) Kids letter sizes (เด็ก S / M / L or -KS / -KM / -KL — SH06)
+    const kidLetterMatch =
+      cleanLabel.match(/(?:เด็ก|kid)\s*(S|M|L)\b/i) ||
+      skuStr.match(/-(?:K)(S|M|L)$/i);
+    if (kidLetterMatch) {
+      const letter = kidLetterMatch[1].toUpperCase();
+      const rankMap = { S: 31, M: 32, L: 33 };
+      return {
+        group: 'KID',
+        sizeKey: 'KID_' + letter,
+        displayLabel: 'เด็ก ' + letter,
+        specHint: specHint,
+        rank: rankMap[letter] || 35
+      };
+    }
+
+    // 3) Adult sizes (ผู้ใหญ่ S – 3XL)
     const adultTokens = [
-      { key: '3XL', label: 'ผู้ใหญ่ 3XL', rank: 106, regex: /\b3XL\b|A3XL/i },
-      { key: '2XL', label: 'ผู้ใหญ่ 2XL', rank: 105, regex: /\b2XL\b|A2XL/i },
-      { key: 'XL', label: 'ผู้ใหญ่ XL', rank: 104, regex: /\bXL\b|AXL/i },
-      { key: 'L', label: 'ผู้ใหญ่ L', rank: 103, regex: /(?:ผู้ใหญ่|adult)?\s*\bL\b|-AL$/i },
-      { key: 'M', label: 'ผู้ใหญ่ M', rank: 102, regex: /(?:ผู้ใหญ่|adult)?\s*\bM\b|-AM$/i },
-      { key: 'S', label: 'ผู้ใหญ่ S', rank: 101, regex: /(?:ผู้ใหญ่|adult)?\s*\bS\b|-AS$/i }
+      { key: '3XL', label: 'ผู้ใหญ่ 3XL', rank: 106, regex: /\b3XL\b|-A?3XL$/i },
+      { key: '2XL', label: 'ผู้ใหญ่ 2XL', rank: 105, regex: /\b2XL\b|-A?2XL$/i },
+      { key: 'XL', label: 'ผู้ใหญ่ XL', rank: 104, regex: /\bXL\b|-A?XL$/i },
+      { key: 'L', label: 'ผู้ใหญ่ L', rank: 103, regex: /(?:ผู้ใหญ่|adult)?\s*\bL\b|-A?L$/i },
+      { key: 'M', label: 'ผู้ใหญ่ M', rank: 102, regex: /(?:ผู้ใหญ่|adult)?\s*\bM\b|-A?M$/i },
+      { key: 'S', label: 'ผู้ใหญ่ S', rank: 101, regex: /(?:ผู้ใหญ่|adult)?\s*\bS\b|-A?S$/i }
     ];
 
     for (let i = 0; i < adultTokens.length; i++) {
       const tok = adultTokens[i];
-      if (tok.regex.test(rawLabel) || tok.regex.test(upper)) {
+      if (tok.regex.test(cleanLabel) || tok.regex.test(skuStr)) {
         return {
           group: 'ADULT',
           sizeKey: 'ADULT_' + tok.key,
           displayLabel: tok.label,
+          specHint: specHint,
           rank: tok.rank
         };
       }
     }
 
-    const isKidFallback = rawLabel.includes('เด็ก') || upper.includes('KID');
+    const isKidFallback = cleanLabel.includes('เด็ก') || upper.includes('KID');
     return {
       group: isKidFallback ? 'KID' : 'ADULT',
-      sizeKey: (isKidFallback ? 'KID_' : 'ADULT_') + rawLabel,
-      displayLabel: rawLabel || String(skuId || ''),
+      sizeKey: (isKidFallback ? 'KID_' : 'ADULT_') + cleanLabel,
+      displayLabel: cleanLabel || skuStr,
+      specHint: specHint,
       rank: isKidFallback ? 50 : 200
     };
   }
@@ -785,6 +967,7 @@
         sizeGroup: sizeInfo.group,
         sizeKey: sizeInfo.sizeKey,
         sizeDisplay: sizeInfo.displayLabel,
+        sizeSpecHint: sizeInfo.specHint || '',
         sizeRank: sizeInfo.rank,
         Product_Name: String(raw.Product_Name || approvedDisplayName).trim(),
         displayName: approvedDisplayName,
@@ -804,6 +987,8 @@
           designKey: designKey,
           order: meta.order || 99,
           displayName: approvedDisplayName,
+          subtitle: String(meta.subtitle || '').trim(),
+          sizeChartType: meta.sizeChartType || (designKey === 'IP-SH06' ? 'SH06' : 'STANDARD_12_15'),
           shortDescription: meta.shortDescription || '',
           artistNoteParagraphs: normalizeParagraphs(meta),
           colors: {},
@@ -1169,7 +1354,7 @@
   function applyLoadedData(data) {
     const settings = (data && data.settings) || {};
     state.settings = {
-      Store_Status: String(settings.Store_Status || 'OPEN').trim().toUpperCase(),
+      Store_Status: toStringOrDefault(settings.Store_Status, DEFAULT_STORE_STATUS).toUpperCase(),
       Delivery_Fee: toNumberOrDefault(settings.Delivery_Fee, DEFAULT_DELIVERY_FEE),
       Free_Shipping_Min: toNumberOrDefault(settings.Free_Shipping_Min, 0),
       Free_Shipping_Min_Qty: toNumberOrDefault(
@@ -1178,12 +1363,16 @@
       ),
       Promo_Active: isTruthy(settings.Promo_Active) ? 'TRUE' : 'FALSE',
       Promo_Scope: toStringOrDefault(settings.Promo_Scope, DEFAULT_PROMO_SCOPE).toUpperCase(),
+      Promo_Mix_Mode: toStringOrDefault(
+        settings.Promo_Mix_Mode,
+        DEFAULT_PROMO_MIX_MODE
+      ).toUpperCase(),
       Bundle_Discount_Rule: toStringOrDefault(
         settings.Bundle_Discount_Rule,
         DEFAULT_BUNDLE_DISCOUNT_RULE
       ),
       Promo_Label: toStringOrDefault(settings.Promo_Label, DEFAULT_PROMO_LABEL),
-      Current_Preorder_Batch: String(settings.Current_Preorder_Batch || '').trim(),
+      Current_Preorder_Batch: String(settings.Current_Preorder_Batch || 'BATCH-2026-02').trim(),
       QR_Image_URL: String(
         settings.QR_Image_URL || CONFIG.FALLBACK_PAYMENT_CARD_IMAGE || 'images/sys-qr-pay.png'
       ).trim(),
@@ -1218,6 +1407,18 @@
     $('input-transfer-time').value = state.payment.transferTime;
 
     renderSizeChartModal();
+
+    // Smart deep-link routing for Drop 2 UTM content (size_guide opens SH06 detail + size chart modal)
+    if (
+      initialCapturedUtm &&
+      initialCapturedUtm.utm_content === 'size_guide' &&
+      state.designMap['IP-SH06']
+    ) {
+      openDesignDetail('IP-SH06');
+      openSizeChartModal('SH06');
+      return;
+    }
+
     navigateTo('catalog');
   }
 
@@ -1311,10 +1512,17 @@
                     ${escapeHtml(design.displayName)}
                   </h2>
                   ${
+                    design.subtitle
+                      ? `<p class="text-[13px] sm:text-[14px] font-medium text-readingTaupe leading-snug">${escapeHtml(
+                          design.subtitle
+                        )}</p>`
+                      : ''
+                  }
+                  ${
                     qualifiesPromo
                       ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-pearlBlush border border-pearlDivider text-[12px] font-medium text-deepInk">
                           <span class="w-1.5 h-1.5 rounded-full bg-deepInk"></span>
-                          <span>${escapeHtml(promoPillText)}</span>
+                          <span>${escapeHtml(FAMILY_SET_DISCOUNT_LABEL)}</span>
                         </span>`
                       : ''
                   }
@@ -1635,9 +1843,18 @@
               ${escapeHtml(statusBadge)}
             </span>
 
-            <h1 class="text-[28px] sm:text-[32px] font-semibold text-deepInk leading-[1.35]">
-              ${escapeHtml(design.displayName)}
-            </h1>
+            <div class="space-y-1">
+              <h1 class="text-[28px] sm:text-[32px] font-semibold text-deepInk leading-[1.35]">
+                ${escapeHtml(design.displayName)}
+              </h1>
+              ${
+                design.subtitle
+                  ? `<p class="text-[14px] sm:text-[15px] font-medium text-readingTaupe leading-snug">${escapeHtml(
+                      design.subtitle
+                    )}</p>`
+                  : ''
+              }
+            </div>
 
             ${
               design.shortDescription
@@ -1683,8 +1900,19 @@
                 kidSkus.length > 0
                   ? `
                     <div class="space-y-1.5">
-                      <div class="text-[13px] text-readingTaupe font-medium">ไซซ์เด็ก</div>
-                      <div class="grid grid-cols-4 gap-2">${renderSizeButtons(kidSkus)}</div>
+                      <div class="flex flex-wrap items-baseline justify-between gap-1">
+                        <span class="text-[13px] text-readingTaupe font-medium">${
+                          design.designKey === 'IP-SH06'
+                            ? 'ไซซ์เด็ก (S / M / L — เฉพาะรุ่นพี่หนุ)'
+                            : 'ไซซ์เด็ก (เบอร์ 12–15)'
+                        }</span>
+                        ${
+                          design.designKey === 'IP-SH06'
+                            ? '<span class="text-[12px] text-readingTaupe">อก 25" / 27" / 29" (แยกจากเบอร์ 12–15)</span>'
+                            : ''
+                        }
+                      </div>
+                      <div class="grid ${kidSkus.length === 3 ? 'grid-cols-3' : 'grid-cols-4'} gap-2">${renderSizeButtons(kidSkus)}</div>
                     </div>
                   `
                   : ''
@@ -1708,6 +1936,13 @@
                 <div class="text-[13px] sm:text-[14px] text-readingTaupe">
                   ราคา (${escapeHtml(colorBucket.label)} · ${escapeHtml(selectedSku ? selectedSku.sizeDisplay : '')})
                 </div>
+                ${
+                  selectedSku && selectedSku.sizeSpecHint
+                    ? `<div class="text-[12px] text-readingTaupe mt-0.5">${escapeHtml(
+                        selectedSku.sizeSpecHint
+                      )}</div>`
+                    : ''
+                }
                 <div class="text-[22px] sm:text-[24px] font-semibold text-deepInk tabular-nums mt-0.5">
                   ${selectedSku ? `${formatMoney(selectedSku.Unit_Price)} บาท` : '—'}
                 </div>
@@ -1799,6 +2034,7 @@
     const nudges = buildCartPromoNudges(pricing);
 
     if (nudges.length > 0) {
+      const hasSh06Design = Boolean(state.designMap && state.designMap['IP-SH06']);
       const hasSh02Design = Boolean(state.designMap && state.designMap['IP-SH02']);
       nudgesBox.innerHTML = nudges
         .map((item) => {
@@ -1806,10 +2042,12 @@
           const boxClasses = isInfo
             ? 'rounded-2xl bg-pearlGrey/80 border border-pearlDivider px-4 py-3 text-[13px] sm:text-[14px] text-deepInk/90 leading-relaxed flex items-center justify-between gap-3'
             : 'rounded-2xl bg-pearlBlush/70 border border-pearlDivider px-4 py-3 text-[14px] text-deepInk flex items-center justify-between gap-3';
-          const actionAttr =
-            item.ctaAction === 'open-sh02' && hasSh02Design
-              ? 'data-action="open-design" data-design="IP-SH02"'
-              : 'data-action="go-catalog"';
+          let actionAttr = 'data-action="go-catalog"';
+          if (item.ctaAction === 'open-sh06' && hasSh06Design) {
+            actionAttr = 'data-action="open-design" data-design="IP-SH06"';
+          } else if (item.ctaAction === 'open-sh02' && hasSh02Design) {
+            actionAttr = 'data-action="open-design" data-design="IP-SH02"';
+          }
           return `
             <div class="${boxClasses}">
               <span>${escapeHtml(item.message)}</span>
@@ -2796,23 +3034,176 @@
     navigateTo('catalog');
   }
 
-  // ==================== MODALS: SIZE CHART & ARTWORK LIGHTBOX ====================
-  function renderSizeChartModal() {
-    const body = $('size-chart-body');
+  // ==================== MODALS: SEPARATED SIZE CHART (SH06 vs SH01/SH02) & ARTWORK LIGHTBOX ====================
+  function buildSizeChartHtml(activeTab) {
+    const tab = activeTab === 'STANDARD' ? 'STANDARD' : 'SH06';
+    const sh06Chart = CONFIG.SH06_SIZE_CHART || {
+      kidsNote:
+        'ใช้เฉพาะรุ่น พี่หนุ | RAYONG RIDE (เสื้อครีมกุ๊นคอ–แขนสีสมอ) — คนละระบบไซซ์กับเบอร์ 12–15 ของรุ่นพี่สหัสและพี่ทศ',
+      toleranceNote: 'ขนาดเสื้ออาจคลาดเคลื่อนจากการตัดเย็บ ±1"',
+      kids: [
+        { size: 'เด็ก S', chest: '25"', length: '16"', height: '90–110 ซม.' },
+        { size: 'เด็ก M', chest: '27"', length: '18"', height: '110–120 ซม.' },
+        { size: 'เด็ก L', chest: '29"', length: '20"', height: '120–130 ซม.' }
+      ],
+      adults: [
+        { size: 'ผู้ใหญ่ S', chest: '33"', length: '25"' },
+        { size: 'ผู้ใหญ่ M', chest: '36"', length: '26"' },
+        { size: 'ผู้ใหญ่ L', chest: '40"', length: '29"' },
+        { size: 'ผู้ใหญ่ XL', chest: '44"', length: '29.5"' },
+        { size: 'ผู้ใหญ่ 2XL', chest: '48"', length: '30"' },
+        { size: 'ผู้ใหญ่ 3XL', chest: '52"', length: '31"' }
+      ]
+    };
+    const toleranceText = sh06Chart.toleranceNote || 'ขนาดเสื้ออาจคลาดเคลื่อนจากการตัดเย็บ ±1"';
     const imgSrc = normalizeImageUrl(CONFIG.SIZE_CHART_IMAGE || 'images/chart-shirt.jpg');
-    body.innerHTML = `
-      <div data-img-stage="1" class="rounded-2xl bg-galleryWhite border border-pearlDivider p-2 sm:p-3">
-        <img
-          src="${escapeHtml(imgSrc)}"
-          alt="ตารางขนาดเสื้อ KMA STUDIO"
-          onerror="window.kmaHandleImgError(this)"
-          class="w-full h-auto block rounded-xl object-contain"
-        />
+
+    const tabsHtml = `
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
+        <button
+          type="button"
+          data-action="switch-size-chart-tab"
+          data-tab="SH06"
+          class="min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[14px] font-semibold text-left transition ${
+            tab === 'SH06'
+              ? 'bg-silkJade text-deepInk border-deepInk shadow-xs'
+              : 'bg-galleryWhite text-deepInk border-controlBorder hover:bg-pearlGrey'
+          }"
+        >
+          <div>พี่หนุ | RAYONG RIDE</div>
+          <div class="text-[12px] font-normal text-deepInk/80">ไซซ์เด็ก S / M / L · ผู้ใหญ่ S–3XL</div>
+        </button>
+        <button
+          type="button"
+          data-action="switch-size-chart-tab"
+          data-tab="STANDARD"
+          class="min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[14px] font-semibold text-left transition ${
+            tab === 'STANDARD'
+              ? 'bg-silkJade text-deepInk border-deepInk shadow-xs'
+              : 'bg-galleryWhite text-deepInk border-controlBorder hover:bg-pearlGrey'
+          }"
+        >
+          <div>พี่สหัส | OVERFLOW &amp; พี่ทศ | FLOAT</div>
+          <div class="text-[12px] font-normal text-deepInk/80">ไซซ์เด็กเบอร์ 12–15 · ผู้ใหญ่ S–3XL</div>
+        </button>
+      </div>
+    `;
+
+    if (tab === 'SH06') {
+      const kidsRows = (sh06Chart.kids || [])
+        .map(
+          (r) => `
+            <tr class="border-t border-pearlDivider">
+              <td class="py-2.5 px-3 font-semibold text-deepInk">${escapeHtml(r.size)}</td>
+              <td class="py-2.5 px-3 text-center tabular-nums font-medium text-deepInk">${escapeHtml(r.chest)}</td>
+              <td class="py-2.5 px-3 text-center tabular-nums font-medium text-deepInk">${escapeHtml(r.length)}</td>
+              <td class="py-2.5 px-3 text-right tabular-nums text-deepInk">${escapeHtml(r.height)}</td>
+            </tr>
+          `
+        )
+        .join('');
+
+      const adultRows = (sh06Chart.adults || [])
+        .map(
+          (r) => `
+            <tr class="border-t border-pearlDivider">
+              <td class="py-2.5 px-3 font-semibold text-deepInk">${escapeHtml(r.size)}</td>
+              <td class="py-2.5 px-3 text-center tabular-nums font-medium text-deepInk">${escapeHtml(r.chest)}</td>
+              <td class="py-2.5 px-3 text-right tabular-nums text-deepInk">${escapeHtml(r.length)}</td>
+            </tr>
+          `
+        )
+        .join('');
+
+      return `
+        ${tabsHtml}
+        <div class="space-y-4">
+          <div class="rounded-2xl bg-pearlBlush/70 border border-pearlDivider px-4 py-3 text-[13px] sm:text-[14px] text-deepInk leading-relaxed">
+            <span class="font-semibold">หมายเหตุไซซ์เด็ก:</span> ${escapeHtml(sh06Chart.kidsNote)}
+          </div>
+
+          <div class="rounded-2xl bg-galleryWhite border border-pearlDivider overflow-hidden">
+            <div class="px-4 py-3 bg-pearlGrey/70 border-b border-pearlDivider flex items-baseline justify-between gap-2">
+              <h4 class="text-[15px] font-semibold text-deepInk">ตารางไซซ์เด็ก — พี่หนุ | RAYONG RIDE (S / M / L)</h4>
+              <span class="text-[12px] text-readingTaupe">หน่วย: นิ้ว / ซม.</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-[14px]">
+                <thead class="bg-galleryWhite text-[13px] text-readingTaupe">
+                  <tr>
+                    <th class="py-2 px-3 text-left font-medium">ขนาด</th>
+                    <th class="py-2 px-3 text-center font-medium">รอบอก</th>
+                    <th class="py-2 px-3 text-center font-medium">ความยาวเสื้อ</th>
+                    <th class="py-2 px-3 text-right font-medium">ส่วนสูงแนะนำ</th>
+                  </tr>
+                </thead>
+                <tbody>${kidsRows}</tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-galleryWhite border border-pearlDivider overflow-hidden">
+            <div class="px-4 py-3 bg-pearlGrey/70 border-b border-pearlDivider flex items-baseline justify-between gap-2">
+              <h4 class="text-[15px] font-semibold text-deepInk">ตารางไซซ์ผู้ใหญ่ — พี่หนุ | RAYONG RIDE (S – 3XL)</h4>
+              <span class="text-[12px] text-readingTaupe">หน่วย: นิ้ว</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-[14px]">
+                <thead class="bg-galleryWhite text-[13px] text-readingTaupe">
+                  <tr>
+                    <th class="py-2 px-3 text-left font-medium">ขนาด</th>
+                    <th class="py-2 px-3 text-center font-medium">รอบอก</th>
+                    <th class="py-2 px-3 text-right font-medium">ความยาวเสื้อ</th>
+                  </tr>
+                </thead>
+                <tbody>${adultRows}</tbody>
+              </table>
+            </div>
+          </div>
+
+          <p class="text-[12px] sm:text-[13px] text-readingTaupe text-center">
+            หมายเหตุ: ${escapeHtml(toleranceText)}
+          </p>
+        </div>
+      `;
+    }
+
+    return `
+      ${tabsHtml}
+      <div class="space-y-3">
+        <div class="rounded-2xl bg-galleryWhite border border-pearlDivider px-4 py-3 text-[13px] sm:text-[14px] text-deepInk">
+          ตารางขนาดสำหรับรุ่น <span class="font-semibold">พี่สหัส | OVERFLOW</span> และ <span class="font-semibold">พี่ทศ | FLOAT</span> (ไซซ์เด็กเบอร์ 12 / 13 / 14 / 15 และไซซ์ผู้ใหญ่ S–3XL)
+        </div>
+        <div data-img-stage="1" class="rounded-2xl bg-galleryWhite border border-pearlDivider p-2 sm:p-3">
+          <img
+            src="${escapeHtml(imgSrc)}"
+            alt="ตารางขนาดเสื้อ KMA STUDIO (พี่สหัส และ พี่ทศ)"
+            onerror="window.kmaHandleImgError(this)"
+            class="w-full h-auto block rounded-xl object-contain"
+          />
+        </div>
       </div>
     `;
   }
 
-  function openSizeChartModal() {
+  window.buildSizeChartHtml = buildSizeChartHtml;
+
+  function renderSizeChartModal(tabOverride) {
+    if (tabOverride === 'SH06' || tabOverride === 'STANDARD') {
+      state.sizeChartTab = tabOverride;
+    }
+    const body = $('size-chart-body');
+    if (!body) return;
+    body.innerHTML = buildSizeChartHtml(state.sizeChartTab);
+  }
+
+  function openSizeChartModal(tabOverride) {
+    const preferredTab =
+      tabOverride ||
+      (state.activeDesignKey === 'IP-SH01' || state.activeDesignKey === 'IP-SH02'
+        ? 'STANDARD'
+        : 'SH06');
+    renderSizeChartModal(preferredTab);
     $('modal-size-chart').classList.remove('hidden');
   }
 
@@ -2961,6 +3352,9 @@
         renderProductDetailView();
       } else if (action === 'open-size-chart') {
         openSizeChartModal();
+      } else if (action === 'switch-size-chart-tab') {
+        const nextTab = target.getAttribute('data-tab');
+        if (nextTab) renderSizeChartModal(nextTab);
       } else if (action === 'open-lightbox') {
         openLightbox();
       } else if (action === 'cart-inc') {
