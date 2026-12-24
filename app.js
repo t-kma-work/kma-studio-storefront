@@ -2815,7 +2815,20 @@
     const localPricing = getCurrentOrderPricing();
     const utmParams = getStoredUtmParams();
 
+    let requestId;
+    try {
+      requestId = sessionStorage.getItem('kma_create_order_request_id');
+      if (!requestId) {
+        requestId = crypto.randomUUID();
+        sessionStorage.setItem('kma_create_order_request_id', requestId);
+      }
+    } catch (e) {
+      setSubmittingState(false);
+      showToast('ไม่สามารถเก็บรหัสคำขอได้ กรุณาติดต่อ KMA STUDIO', 'error');
+      return;
+    }
     const payload = {
+      request_id: requestId,
       action: 'CREATE_ORDER',
       customer_name: state.customer.name,
       phone: state.customer.phone,
@@ -2912,6 +2925,8 @@
         items_snapshot: itemsSnapshot
       };
 
+      // Clear only on a server-confirmed successful response; uncertainty retains ID.
+      try { sessionStorage.removeItem('kma_create_order_request_id'); } catch (_) {}
       // Keep submission locked on success and transition directly to Confirmation
       navigateTo('confirmation');
     } catch (err) {
